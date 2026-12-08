@@ -106,4 +106,4 @@ One server instance only. Past that, add Redis and the Socket.IO Redis adapter. 
 3. LiveKit over raw WebRTC: server-enforced mute and TURN included.
 4. Voice permissions are fixed by reading LiveKit's live participant list on every change and every 5 seconds, not by remembering what we sent. A missed or failed call heals itself, and a wrong permission lasts seconds at most.
 5. Render auto-deploy is off (`autoDeployTrigger: off`). A deploy wipes all rooms, so deploys happen only when asked.
-4. Audio-first: video costs battery and bandwidth for little gain.
+6. Audio-first: video costs battery and bandwidth for little gain.
