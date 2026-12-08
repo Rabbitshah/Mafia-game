@@ -1,5 +1,16 @@
 import { ROLES } from './roles';
-import type { EliminationSummary, Investigation, Phase, Player, PlayerView, RoleId, Room, Settings, Team } from './types';
+import type {
+  EliminationSummary,
+  Investigation,
+  Phase,
+  Player,
+  PlayerView,
+  RoleId,
+  Room,
+  Settings,
+  Team,
+  VoicePermission,
+} from './types';
 
 export const MIN_PLAYERS = 5;
 export const MAX_PLAYERS = 15;
@@ -45,6 +56,7 @@ export function defaultSettings(): Settings {
     revealOnDeath: true,
     tieRule: 'runoff',
     publicVotes: true,
+    voice: false,
   };
 }
 
@@ -237,6 +249,29 @@ export function updateSettings(
     settings[key] = v;
   }
   return ok({ ...room, settings, lastActivityAt: now });
+}
+
+/** Host switches voice chat on or off. Allowed in any phase, unlike the other settings. */
+export function setVoice(room: Room, actorId: string, enabled: unknown, now: number): Result<Room> {
+  if (actorId !== room.hostId) return fail('NOT_HOST');
+  if (typeof enabled !== 'boolean') return fail('BAD_SETTINGS');
+  return ok({ ...room, settings: { ...room.settings, voice: enabled }, lastActivityAt: now });
+}
+
+/** Nobody speaks while roles are on screen or while it is night. */
+const SILENT_PHASES: readonly Phase[] = ['ROLE_REVEAL', 'NIGHT'];
+
+/**
+ * What the voice server should let a player do right now, or null when they get no voice at all
+ * (voice is off, or they are not in the room). Everyone in the room may listen. Only living players
+ * may speak, outside the silent phases. After the game ends, everyone may speak.
+ * This never depends on a player's role, so muting cannot leak who is who.
+ */
+export function voicePermissions(room: Room, playerId: string): VoicePermission | null {
+  const player = room.players.get(playerId);
+  if (!player || !room.settings.voice) return null;
+  const maySpeak = room.phase === 'GAME_OVER' || (player.alive && !SILENT_PHASES.includes(room.phase));
+  return { canPublish: maySpeak, canSubscribe: true };
 }
 
 /** Host removes a player from the lobby. Mid-game, use skip instead. */
@@ -608,6 +643,8 @@ export interface ViewOptions {
   maxPlayers?: number;
   /** Server clock, so clients can correct their countdown. */
   now?: number;
+  /** The server has a voice provider configured. */
+  voiceAvailable?: boolean;
 }
 
 /**
@@ -674,6 +711,11 @@ export function getStateFor(room: Room, playerId: string, opts: ViewOptions = {}
     minPlayers: opts.minPlayers ?? MIN_PLAYERS,
     maxPlayers: opts.maxPlayers ?? MAX_PLAYERS,
     settings: room.settings,
+    voice: {
+      available: opts.voiceAvailable === true,
+      enabled: opts.voiceAvailable === true && room.settings.voice,
+      canSpeak: opts.voiceAvailable === true && (voicePermissions(room, self.id)?.canPublish ?? false),
+    },
     players: all.map((p) => ({
       id: p.id,
       name: p.name,

@@ -24,6 +24,7 @@ npm run test           # vitest: engine tests + server integration + wire-level 
 npm run typecheck      # all workspaces
 npm run build          # client production build
 npm run start -w apps/server   # production server (runs with tsx, no build step)
+# Voice is optional: set LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET (server env only, never in the client or git)
 ```
 Dev tip: set `MIN_PLAYERS=3` in `apps/server/.env` style env to test with fewer than 5 tabs (3 is the minimum: Mafia, Doctor, Detective need 3 seats; 2 crashes role dealing). Each dev tab is its own player (sessionStorage).
 (Update this list if scripts change.)
@@ -58,7 +59,9 @@ Dev tip: set `MIN_PLAYERS=3` in `apps/server/.env` style env to test with fewer 
 - Done (day 3): night phase (Mafia vote, Doctor protect, Detective check), server-side resolution, server phase timers (`phaseEndsAt`), host skip, morning announcement, win check at night end, discussion placeholder, game-over screen. Night choices can be changed until the night ends (latest wins). NIGHT never ends early. `ALLOW_LAN=1` (dev only) opens CORS to private LAN ranges; `FAST_PHASES=1` (dev only) shortens phases.
 - Done (day 4): day vote (VOTING, RUNOFF on ties, ELIMINATION), early end when everyone voted, win check after vote, host skip in every timed phase, rematch (`host:rematch`). New events: `vote:cast`, `host:rematch`.
 - Done (day 5): host settings screen (timers with limits, tie rule, Doctor self-save, public votes, reveal on death), lobby kick (`host:kick`), pause/resume (`host:pause`, blocks actions while paused), `TRUST_PROXY_HOPS`, deploy config (`render.yaml`, `vercel.json`, `docs/DEPLOY.md`). Not deployed yet.
-- Next (day 6): deploy and smoke test on a real phone, then voice (LiveKit, audio first).
+- Done (day 6): deployed. Server on Render (Singapore, free), client on Vercel, live URLs in `docs/DEPLOY.md`. Day 6 QA on the deployed site: 19/21 passed, 0 bugs, owner reported the real-phone checks fine (not itemized). WebSocket Origin check added (`allowRequest`). Render auto-deploy is OFF (`autoDeployTrigger: off`): a deploy wipes live rooms, so deploy by hand when nobody is playing.
+- Done (day 6b): voice (LiveKit, audio only). Host switch `host:voice` (any phase, default off), `voice:token`, `voicePermissions` rule in shared (night and role reveal muted, dead players listen only, game over everyone speaks), `VoiceCoordinator` enforces it on LiveKit every state change and every 5 s (fail closed), `useVoice` + `VoiceBar` on the client (LiveKit code loads only when a player taps Join voice). Needs `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` on the server; without them the game runs and the host sees "not set up". Not built: private Mafia voice at night, "same room" mode, video.
+- Next: play a full real game with friends (6+ phones, different networks, 20+ minutes, voice on), fix what breaks. Then consider a Mafia-only night voice channel.
 - QA: after every build day, add a Claude Code test prompt to `docs/CLAUDE_CODE_TEST_PROMPTS.md` and new checklist items to `docs/QA_CHECKLIST.md`.
 
 ## Out of scope unless asked

@@ -17,11 +17,13 @@ import {
   kickPlayer,
   togglePause,
   rematch,
+  setVoice,
   submitVote,
   skipPhase,
   startGame,
   submitNightAction,
   updateSettings,
+  voicePermissions,
   type Ack,
   type Creds,
   type Phase,
@@ -31,6 +33,7 @@ import {
 } from '@mafia/shared';
 import { hashToken, newRoomCode, newToken, normalizeCode, tokenMatches } from './auth';
 import { RateLimiter } from './rateLimit';
+import { VoiceCoordinator, type VoiceProvider } from './voice';
 
 /** Private-network browser origins (10.x, 172.16-31.x, 192.168.x) so phones on Wi-Fi can reach a dev server. */
 const LAN_ORIGIN = /^https?:\/\/(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
@@ -51,6 +54,8 @@ export interface ServerOptions {
    * X-Forwarded-For header is ignored, because a client can set it to anything.
    */
   trustProxyHops?: number;
+  /** Voice backend (LiveKit). Leave unset to run the game without voice. */
+  voice?: VoiceProvider;
   /** Override phase lengths for new rooms (used by tests and FAST_PHASES dev mode). */
   timing?: Partial<Pick<Settings, 'roleRevealSec' | 'nightSec' | 'morningSec' | 'discussionSec' | 'voteSec' | 'eliminationSec'>>;
 }
@@ -64,14 +69,16 @@ export function createGameServer(opts: ServerOptions) {
   const maxRooms = opts.maxRooms ?? 50;
   const lobbyGraceMs = opts.lobbyGraceMs ?? 30_000;
   const roomIdleMs = opts.roomIdleMs ?? 2 * 60 * 60 * 1000;
-  const viewOpts = () => ({ minPlayers, maxPlayers: MAX_PLAYERS, now: Date.now() });
+  const viewOpts = () => ({ minPlayers, maxPlayers: MAX_PLAYERS, now: Date.now(), voiceAvailable: opts.voice !== undefined });
 
   const rooms = new Map<string, Room>();
+  const voice = new VoiceCoordinator(opts.voice, (code) => rooms.get(code));
   const lobbyTimers = new Map<string, NodeJS.Timeout>(); // key: `${code}:${playerId}`
   const phaseTimers = new Map<string, NodeJS.Timeout>(); // key: room code
   const eventLimiter = new RateLimiter(10, 1000); // per socket
   const createLimiter = new RateLimiter(5, 60_000); // per IP
   const joinLimiter = new RateLimiter(20, 60_000); // per IP
+  const voiceTokenLimiter = new RateLimiter(6, 60_000); // per player
 
   const app = express();
   app.disable('x-powered-by');
@@ -106,6 +113,8 @@ export function createGameServer(opts: ServerOptions) {
       const view = getStateFor(room, p.id, viewOpts());
       if (view) io.to(p.socketId).emit('state:snapshot', view);
     }
+    // Every state change may change who is allowed to speak. No-op unless the room has voice users.
+    void voice.request(room.code);
   }
 
   function save(room: Room): void {
@@ -123,6 +132,7 @@ export function createGameServer(opts: ServerOptions) {
   function deleteRoom(code: string): void {
     clearPhaseTimer(code);
     rooms.delete(code);
+    void voice.request(code); // room is gone, so this closes its voice room
   }
 
   /** (Re)start the server-side timer for the room's current phase. Clients only display it. */
@@ -337,6 +347,48 @@ export function createGameServer(opts: ServerOptions) {
     );
 
     socket.on(
+      'host:voice',
+      wrap((payload, cb) => {
+        const room = currentRoom();
+        if (!room || !ctx.playerId) return fail(cb, 'NOT_IN_ROOM');
+        if (!voice.available) return fail(cb, 'VOICE_UNAVAILABLE');
+        const enabled = isObj(payload) ? payload.enabled : undefined;
+        const updated = unwrap(setVoice(room, ctx.playerId, enabled, now()), cb);
+        if (!updated) return;
+        save(updated);
+        cb({ ok: true });
+        broadcast(updated); // also tells the voice server (closes the voice room when switched off)
+      }),
+    );
+
+    socket.on(
+      'voice:token',
+      wrap((_payload, cb) => {
+        const room = currentRoom();
+        const provider = opts.voice;
+        if (!room || !ctx.playerId) return fail(cb, 'NOT_IN_ROOM');
+        if (!provider) return fail(cb, 'VOICE_UNAVAILABLE');
+        const permission = voicePermissions(room, ctx.playerId);
+        if (!permission) return fail(cb, 'VOICE_OFF');
+        if (!voiceTokenLimiter.allow(`${room.code}:${ctx.playerId}`)) return fail(cb, 'RATE_LIMIT');
+        const player = room.players.get(ctx.playerId);
+        if (!player) return fail(cb, 'NOT_IN_ROOM');
+        provider
+          .issueToken(room.code, player, permission)
+          .then((token) => {
+            voice.markActive(room.code);
+            cb({ ok: true, url: provider.url, token });
+            // The room may have changed while the token was being made. Re-check once they connect.
+            setTimeout(() => void voice.request(room.code), 3000).unref();
+          })
+          .catch((err: Error) => {
+            console.error('voice token failed', err.message); // never log the token
+            fail(cb, 'VOICE_ERROR');
+          });
+      }),
+    );
+
+    socket.on(
       'host:start',
       wrap((_payload, cb) => {
         const room = currentRoom();
@@ -474,15 +526,22 @@ export function createGameServer(opts: ServerOptions) {
     for (const [code, room] of rooms) if (t - room.lastActivityAt > roomIdleMs) deleteRoom(code);
     createLimiter.prune();
     joinLimiter.prune();
+    voiceTokenLimiter.prune();
   }, 10 * 60 * 1000);
   sweeper.unref();
+
+  // Safety net for the voice mute rules: re-check every voice room even when no game event fires.
+  const voiceTicker = setInterval(() => voice.tick(), 5000);
+  voiceTicker.unref();
 
   return {
     httpServer,
     io,
     rooms,
+    voice,
     close: async () => {
       clearInterval(sweeper);
+      clearInterval(voiceTicker);
       for (const t of lobbyTimers.values()) clearTimeout(t);
       lobbyTimers.clear();
       for (const t of phaseTimers.values()) clearTimeout(t);

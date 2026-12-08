@@ -73,6 +73,33 @@ Rules: [x] only with proof (screenshot name, test name, log line). [!] for failu
 
 ---
 
+## Day 6b prompt (voice: host switch, server-enforced mute, LiveKit)
+
+```text
+You are the QA engineer for the Mafia Night repo. Read AGENTS.md, docs/ARCHITECTURE.md section 8, docs/SECURITY.md and the "Day 6b" section of docs/QA_CHECKLIST.md. Test only Day 6b. Do not change source code; record bugs in docs/QA_REPORT.md. Tick [x] only with proof, [!] for failures, [-] for things needing a real phone or a real LiveKit project. Never tick from reading code.
+
+Part A (no LiveKit account needed, local):
+1. Run `npm run typecheck`, `npm run test`, `npm run build`. Put the counts in the report.
+2. Start the server WITHOUT LiveKit variables and a client. Check the host sees "Voice chat is not set up on this server.", non-hosts see no voice bar, and a socket.io-client script gets VOICE_UNAVAILABLE from `host:voice` and `voice:token`.
+3. Start the server WITH `LIVEKIT_URL=wss://fake.invalid LIVEKIT_API_KEY=devkey LIVEKIT_API_SECRET=<40 x characters>` (tokens are signed locally, no network needed). In Chrome (390x844, two isolated contexts: host and player):
+   - Voice off: host sees "Turn voice on (host)", the player sees nothing.
+   - Host turns it on: both see "Join voice"; only the host sees the switch. Reload both: state survives.
+   - Player taps Join voice: it fails with "Could not connect to voice" (fake URL), the button comes back, no crash.
+   - Host turns it off in LOBBY, then mid-game (start a 5-player game with bots), then again in GAME_OVER: the bar disappears for players each time.
+4. With a socket.io-client script (5 bots): `voice:token` before voice is on (VOICE_OFF), as a socket not in a room (NOT_IN_ROOM), 7 times in a minute (6 ok, then RATE_LIMIT), `host:voice` from a non-host (NOT_HOST), with `enabled: "yes"` (BAD_SETTINGS). Decode a returned token (base64url middle part): check `sub` = playerId, `video.room` = `mafia-<CODE>`, `canPublishData` false, no `roomAdmin`, `exp - nbf` <= 120, and `canPublish` false when the token was requested during ROLE_REVEAL or NIGHT.
+5. Check every snapshot on the wire: `voice` has exactly `available`, `enabled`, `canSpeak`, all booleans, and the existing leak scan still finds no foreign role. Check that no log line contains a token.
+6. Screenshots into ./qa-evidence/ named day6b-<screen>-<tab>.png.
+
+Part B (only if the owner has put real LiveKit values in the server env; otherwise mark every item [-] and say so):
+7. Two or three browser contexts with fake media flags (`--use-fake-ui-for-media-stream --use-fake-device-for-media-stream`): join voice, Mic on, confirm the other side receives an audio track (LiveKit `RoomEvent.TrackSubscribed`) and "Speaking: <name>" shows.
+8. Walk the phases with host skip: ROLE_REVEAL and NIGHT show "Muted..." and the mic button is disabled; MORNING/DISCUSSION/VOTING let living players speak; a dead player sees "You're out: listening only" and cannot publish; GAME_OVER lets everyone speak.
+9. Server enforcement without the UI: with a script that connects to LiveKit using a token from `voice:token` and publishes audio, check the server removes or mutes it within about 6 seconds after NIGHT starts, and when voice is switched off the script is disconnected.
+
+Finish with counts, the worst bugs, and what still needs real phones (iOS Safari mic permission, screen locked, Bluetooth headset, two phones in one room).
+```
+
+---
+
 ## Day 3 prompt (night phase) - use this if you never ran a QA pass on Day 3
 
 ```text

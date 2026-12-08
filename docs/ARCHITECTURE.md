@@ -51,12 +51,14 @@ Phone (React) <--WebSocket--> Socket.IO server <--> In-memory rooms Map
 | `night:action` {target\|null} | role holder, alive | NIGHT (latest choice wins until night ends) |
 | `vote:cast` {target\|null} | alive | VOTING, RUNOFF (latest wins; ends early when all alive have voted) |
 | `host:rematch` | host | GAME_OVER |
+| `host:voice` {enabled: boolean} | host | any phase (default off; refused with `VOICE_UNAVAILABLE` when the server has no LiveKit keys) |
+| `voice:token` (ack: `{url, token}`) | any player in the room | any phase while voice is on; 6 per minute per player |
 | `chat:send` (optional) | alive in day, mafia at night | DISCUSSION, NIGHT |
 
 Every handler validates: room exists, phase matches, sender alive, target valid, action not already used.
 
 ## 6. Server to client events
-`state:snapshot` (full per-player view, sent on join and reconnect), `phase:changed`, `night:result` (private), `vote:update`, `player:eliminated`, `game:over` (reveals all roles), `voice:token`.
+`state:snapshot` (full per-player view, sent on join and reconnect), `phase:changed`, `night:result` (private), `vote:update`, `player:eliminated`, `game:over` (reveals all roles). The player view carries `voice: {available, enabled, canSpeak}` (three booleans, nothing about roles).
 
 ## 7. Reconnect
 - Identity = `playerId` + secret `token` stored in `localStorage` (use `sessionStorage` in dev tabs).
@@ -64,16 +66,20 @@ Every handler validates: room exists, phase matches, sender alive, target valid,
 - Client listens to `visibilitychange` and forces resync. Re-request wake lock.
 - Disconnected player keeps seat. Host can skip or remove after timeout.
 
-## 8. Voice design (v2)
-| Phase | Alive | Mafia | Dead |
-|---|---|---|---|
-| Day | speak | speak (public room) | listen |
-| Night | muted | speak in `CODE-mafia` room only | listen to nothing or ghost room |
+## 8. Voice (LiveKit, audio only) - built in Day 6b
+Voice is optional. It exists only when the server has `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`. The host switches it on or off at any time (`host:voice`, default off). Players see nothing until the host turns it on.
 
-- Server maps `phase -> allowed speakers` and calls LiveKit server API to update publish permission. Clients cannot unmute themselves.
-- Token route `POST /voice/token` checks playerId+token, returns a short-lived LiveKit token per room.
-- "Same room" toggle: mic off, play on phone only (stops echo).
-- Audio only by default. Video is a later toggle.
+| Phase | Alive | Dead |
+|---|---|---|
+| Lobby, Morning, Discussion, Voting, Runoff, Elimination | speak and listen | listen only |
+| Role reveal, Night | listen only (nobody speaks) | listen only |
+| Game over | speak and listen | speak and listen |
+
+- The rule is `voicePermissions` in `packages/shared`. It never looks at a role, so muting cannot leak who is Mafia.
+- **Token:** client emits `voice:token`. The server checks the player is in the room, voice is on, and the 6-per-minute limit. The token has identity = `playerId`, room `mafia-<CODE>`, audio only (`canPublishSources` = microphone, no data), a 2-minute life, and `canPublish` from the rule at that moment.
+- **Enforcement:** `VoiceCoordinator` (apps/server/src/voice.ts) runs on every state change and every 5 seconds. It lists the real LiveKit participants and corrects their permissions to match the rule, removes anyone not in the game, and removes a player if their permission cannot be changed (fail closed). When the host switches voice off, or the game room is deleted, the LiveKit room is closed.
+- The mic button only shows the server's decision. Clients cannot unmute themselves.
+- **Not built:** private Mafia voice channel at night, "same room" mode, video.
 
 ## 9. Rate limits and limits
 | Limit | Value (start here, tune later) |
@@ -98,4 +104,6 @@ One server instance only. Past that, add Redis and the Socket.IO Redis adapter. 
 1. In-memory state over database: simplest, games last under an hour.
 2. Socket.IO over Supabase Realtime: authoritative secrets and timers are easier on a real server.
 3. LiveKit over raw WebRTC: server-enforced mute and TURN included.
+4. Voice permissions are fixed by reading LiveKit's live participant list on every change and every 5 seconds, not by remembering what we sent. A missed or failed call heals itself, and a wrong permission lasts seconds at most.
+5. Render auto-deploy is off (`autoDeployTrigger: off`). A deploy wipes all rooms, so deploys happen only when asked.
 4. Audio-first: video costs battery and bandwidth for little gain.

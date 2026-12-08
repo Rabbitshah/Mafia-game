@@ -9,6 +9,8 @@ services:
     buildCommand: npm ci --include=dev
     startCommand: npm run start -w apps/server
     healthCheckPath: /healthz
+    # Deploys happen only when asked (a deploy wipes all live rooms). Deploy from the dashboard or API.
+    autoDeployTrigger: "off"
     envVars:
       - key: NODE_VERSION
         value: "22"

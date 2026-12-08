@@ -1,6 +1,8 @@
 # Deploy guide (Render server + Vercel client)
 
-Nothing here has been deployed yet. Treat the config files as a starting point and test each step.
+Deployed Nov 2026: server on Render (Singapore, free), client on Vercel. The steps below are how it was set up and how to redo it.
+
+**Deploy policy:** Render auto-deploy is OFF (`autoDeployTrigger: off` in `render.yaml`). Pushing to GitHub does not change the live server. A deploy wipes every live room, so deploy only when nobody is playing: Render dashboard -> the service -> Manual Deploy -> Deploy latest commit. (The Vercel client still redeploys on push; a client redeploy does not wipe rooms but players get the new page on their next reload.)
 
 ## Before you start
 - [ ] Put the repo on GitHub (it has no commits yet): `git add -A && git commit -m "Mafia Night"`, then push to a new repo.
@@ -31,6 +33,16 @@ Free-tier facts (from Render's docs, checked Nov 2026):
 - [ ] `TRUST_PROXY_HOPS`: confirm the per-IP limits see different IPs for different networks (create 6 rooms from one phone -> the 6th is refused; a friend on another network is not).
 - [ ] Reload mid-game on the phone: you land back in your seat.
 - [ ] `CLIENT_ORIGIN` is exactly the Vercel URL. Other origins are refused.
+
+## 4. Voice (LiveKit, optional)
+Without these keys the game works and the host sees "Voice chat is not set up on this server."
+1. Sign up at https://cloud.livekit.io (free Build plan, no card). Create a project.
+2. Project settings -> Keys -> create a key. Copy three values: the project URL (`wss://<project>.livekit.cloud`), the API key, the API secret.
+3. Render -> the service -> Environment: add `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`. Save. Render redeploys (wipes rooms).
+4. Do **not** paste the secret into chat, a screenshot or git. If you did, create a new key and delete the old one.
+5. Check: create a room, host taps "Turn voice on (host)", two phones tap "Join voice", one taps "Mic on", the other hears it. Browsers need HTTPS for the mic; Vercel gives that.
+
+Free plan facts (LiveKit pricing page and docs, checked Dec 2026, recheck before relying on them): 5,000 WebRTC minutes per month, counted per connected participant. On the free plan the allowance is a hard cap, not a bill. A 6-player game that stays connected for an hour uses about 360 minutes, so about 13 such games a month. Players who never tap "Join voice" use none.
 
 ## Alternatives if free Render is annoying
 - Render Starter (paid) removes the spin-down.

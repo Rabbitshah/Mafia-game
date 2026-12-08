@@ -25,6 +25,14 @@ export interface Settings {
   revealOnDeath: boolean;
   tieRule: 'runoff' | 'none' | 'random';
   publicVotes: boolean;
+  /** Host switch for voice chat. Only has an effect when the server has a voice provider set up. */
+  voice: boolean;
+}
+
+/** What the voice server lets one player do. The game server decides this, never the client. */
+export interface VoicePermission {
+  canPublish: boolean;
+  canSubscribe: boolean;
 }
 
 /** Server-side player. `role`, `tokenHash` and `socketId` must never reach a client. */
@@ -125,6 +133,15 @@ export interface VotingView {
   votes: { voterId: string; targetId: string | null }[] | null;
 }
 
+export interface VoiceView {
+  /** The server has voice set up. */
+  available: boolean;
+  /** Available and the host has it switched on. */
+  enabled: boolean;
+  /** The server lets you speak right now (false at night, during role reveal, and when you are out). */
+  canSpeak: boolean;
+}
+
 export interface PlayerView {
   code: string;
   phase: Phase;
@@ -140,6 +157,7 @@ export interface PlayerView {
   minPlayers: number;
   maxPlayers: number;
   settings: Settings;
+  voice: VoiceView;
   players: PublicPlayer[];
   morning: MorningSummary | null;
   winner: Team | null;

@@ -114,6 +114,11 @@ export function useGame() {
     return res.ok ? null : res.error;
   }, []);
 
+  const setVoice = useCallback(async (enabled: boolean): Promise<string | null> => {
+    const res = await emitAck('host:voice', { enabled });
+    return res.ok ? null : res.error;
+  }, []);
+
   const kick = useCallback(async (target: string): Promise<string | null> => {
     const res = await emitAck('host:kick', { target });
     return res.ok ? null : res.error;
@@ -124,5 +129,5 @@ export function useGame() {
     return res.ok ? null : res.error;
   }, []);
 
-  return { view, status, restoring, notice, dismissNotice: () => setNotice(null), updateSettings, kick, pause, create, join, leave, start, setMafiaCount, nightAction, skip, castVote, rematch };
+  return { view, status, restoring, notice, dismissNotice: () => setNotice(null), updateSettings, setVoice, kick, pause, create, join, leave, start, setMafiaCount, nightAction, skip, castVote, rematch };
 }

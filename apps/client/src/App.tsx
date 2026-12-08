@@ -8,11 +8,12 @@ import Night from './screens/Night';
 import Voting from './screens/Voting';
 import Elimination from './screens/Elimination';
 import RoleReveal from './screens/RoleReveal';
+import VoiceBar from './components/VoiceBar';
 import { useGame } from './useGame';
 import { useWakeLock } from './useWakeLock';
 
 export default function App() {
-  const { view, status, restoring, create, join, leave, start, setMafiaCount, nightAction, skip, castVote, rematch, notice, dismissNotice, updateSettings, kick, pause } = useGame();
+  const { view, status, restoring, create, join, leave, start, setMafiaCount, nightAction, skip, castVote, rematch, notice, dismissNotice, updateSettings, setVoice, kick, pause } = useGame();
   useWakeLock(view !== null);
 
   let screen;
@@ -63,6 +64,7 @@ export default function App() {
         </div>
       )}
       <HostActionsContext.Provider value={{ skip, pause }}>{screen}</HostActionsContext.Provider>
+      {view && <VoiceBar view={view} onSwitch={setVoice} />}
     </>
   );
 }

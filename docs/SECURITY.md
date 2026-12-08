@@ -19,7 +19,7 @@ Trust model: friends-only, low stakes, but **cheating by reading network data is
 | Vote | no (unless alive) | yes | no | no |
 | See own role | yes | yes | yes | no |
 | See all roles | after game | after game | after game (optional live) | no |
-| Speak (voice) | per phase table in ARCHITECTURE.md | per phase | no | no |
+| Speak (voice, when the host turned it on) | no extra rights; host can switch voice on or off in any phase | per phase table in ARCHITECTURE.md section 8 | no (until game over) | no |
 
 ## 3. Threats and controls
 | Threat | Control |
@@ -32,7 +32,8 @@ Trust model: friends-only, low stakes, but **cheating by reading network data is
 | Spam and DoS | 10 events per second per socket (the flooded caller gets a `RATE_LIMIT` reply), 5 room creations per minute per IP, 15 players per room, 50 rooms max. Per-IP limits ignore `X-Forwarded-For` unless `TRUST_PROXY_HOPS` is set; then the address is counted from the right, because the left side is client-controlled |
 | XSS via names | Name 1 to 20 chars, plain text only, React escapes by default, never `dangerouslySetInnerHTML` |
 | Cross-origin abuse | CORS and Socket.IO `cors.origin` = exact client origin only. Private-LAN origins and `/lan` are allowed only when `ALLOW_LAN=1` and `NODE_ENV!=production` (explicit opt-in, tested in `origin.test.ts`). Raw WebSockets ignore CORS, so the server also checks the `Origin` header on every connection (`allowRequest`). Clients that send no Origin (scripts, bots) still connect, so this stops other websites, not determined attackers |
-| Voice unmute cheating | Mute enforced by LiveKit permissions from the server, not by client UI |
+| Voice unmute cheating | Mute is enforced by LiveKit permissions from the server, not by client UI. `VoiceCoordinator` re-reads the live participant list on every state change and every 5 s, fixes permissions, and removes a player if it cannot (fail closed). The rule (`voicePermissions`) ignores roles. Residual risk: a token stays valid for 2 minutes, so a player who reconnects by hand inside that window can briefly hold the permission the token was issued with, until the next check (5 s at most). Players can also talk on another app; no game can stop that |
+| Voice token abuse | `voice:token` needs a room seat and voice switched on, is limited to 6 per minute per player, and the token is audio-only (no data, no admin), lives 2 minutes, and is never logged. Only the host switches voice on or off |
 | LiveKit secret leak | Server env only. Never in client bundle, never in git |
 | Dependency risk | `npm audit` before deploy, lockfile committed |
 
