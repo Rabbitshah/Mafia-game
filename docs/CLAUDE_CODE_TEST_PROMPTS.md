@@ -100,6 +100,30 @@ Finish with counts, the worst bugs, and what still needs real phones (iOS Safari
 
 ---
 
+## Day 6c prompt (vote screen and mic after night)
+
+```text
+You are the QA engineer for the Mafia Night repo. Read AGENTS.md and the "Day 6c" section of docs/QA_CHECKLIST.md. Test only Day 6c. Do not change source code; record bugs in docs/QA_REPORT.md. Tick [x] only with proof, [!] for failures, [-] for things needing a real phone or a real LiveKit project. Never tick from reading code.
+
+Part A (local, no LiveKit account):
+1. Run `npm run typecheck`, `npm run test`, `npm run build`. Put the counts in the report.
+2. Start `FAST_PHASES=1 npm run dev`. Use 4 socket.io-client bots plus one Chrome context at 390x844 as the human player. Play to VOTING.
+3. Vote screen with "Show who voted for whom" ON: check "N of M voted" and the progress bar update as bots vote; each candidate shows a count badge and the voter names; your own choice shows a "Your pick" tag (also when you pick Skip); changing your pick moves the tag; every button is at least 44px tall.
+4. Result screen: each player with votes shows the count and who voted for them.
+5. Same with the setting OFF (host settings): the vote screen shows "Picks are secret", no counts and no voter names, "Waiting for" still updates, and the result screen shows only the tally.
+6. Dead player's vote screen: can read everything, no vote buttons.
+7. Screenshots into ./qa-evidence/ named day6c-<screen>-<tab>.png.
+
+Part B (only if the owner has put real LiveKit values in the server env; otherwise mark [-] and say so):
+8. Two browser contexts with fake media flags (`--use-fake-ui-for-media-stream --use-fake-device-for-media-stream`): join voice, Mic on, play into NIGHT (mic off, button disabled), wait for MORNING: the mic must come back on by itself within about 5 seconds with no tap (LiveKit `isMicrophoneEnabled` true, button reads "Mic on").
+9. Mic off before the night must stay off after it. Tapping Mic in the first seconds of the morning must not leave the button on "Starting mic..." for more than about 10 seconds.
+10. Deny the microphone permission: the bar shows "Microphone is blocked..." and the button returns to "Mic off".
+
+Finish with counts, the worst bugs, and what still needs real phones (iPhone Safari and Android Chrome, the mic returning after night over mobile data).
+```
+
+---
+
 ## Day 3 prompt (night phase) - use this if you never ran a QA pass on Day 3
 
 ```text
