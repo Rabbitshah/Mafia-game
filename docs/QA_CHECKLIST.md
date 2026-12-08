@@ -132,3 +132,14 @@ Needs a real phone or person
 - [-] iOS Safari: microphone permission prompt, "Tap to turn on sound" appears when the browser blocks autoplay, voice survives locking the screen for a few seconds (or tell the user it does not)
 - [-] Bluetooth headset, and two phones in the same room (echo: use headphones or leave the mic off on one)
 - [-] Voice on mobile data and from a friend on a different network
+
+## Day 6c: voting screen and mic after night (fixes from the first real game)
+Reported after a real game: the mic did not come back after the night, and votes were hard to read.
+- [x] Vote screen: a progress bar and "N of M voted", the "Waiting for" names, a per-player count badge and the names of the voters under each player, and a "Your pick" tag with a check icon on your own choice (also for Skip) — local check at 390x844 with 5 players, screenshots `vote-2-mypick.png`, `vote-3-result.png` (kept in /tmp/qa, not in the repo)
+- [x] Result screen: each player who got votes shows the count and who voted for them — same local check
+- [ ] "Show who voted for whom" off: the vote screen shows "Picks are secret", no counts and no voter names, but the progress and "Waiting for" still update
+- [ ] Mic after night (real LiveKit, two phones): Join voice, Mic on, play into NIGHT (mic goes off and the button is disabled), wait for MORNING: the mic comes back on by itself within about 5 seconds, with no tap
+- [ ] Mic off before the night stays off after the night
+- [ ] Tapping Mic during the first seconds of the morning does not leave the button stuck on "Starting mic..." for more than about 10 seconds
+- [ ] Browser microphone blocked: the bar shows "Microphone is blocked..." and the button goes back to "Mic off"
+- [-] Same checks on a real iPhone and Android phone

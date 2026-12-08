@@ -14,7 +14,7 @@ export default function Elimination({ view, onSkip }: { view: PlayerView; onSkip
         <Timer view={view} />
       </header>
 
-      <section className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+      <section className="flex w-full flex-1 flex-col items-center justify-center gap-3 text-center">
         {out ? (
           <>
             <p className="text-3xl font-black">{out.name} was voted out.</p>
@@ -27,12 +27,29 @@ export default function Elimination({ view, onSkip }: { view: PlayerView; onSkip
         )}
 
         {e && e.tally.length > 0 && (
-          <ul className="mt-4 text-sm text-neutral-300">
-            {e.tally.map((t) => (
-              <li key={t.targetId}>
-                {nameOf(t.targetId)}: {t.count}
-              </li>
-            ))}
+          <ul className="mt-4 flex w-full flex-col gap-2 text-left" aria-label="Vote tally">
+            {e.tally.map((t) => {
+              const voters = e.votes.filter((x) => x.targetId === t.targetId).map((x) => nameOf(x.voterId));
+              return (
+                <li key={t.targetId} className="rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="truncate text-base font-semibold">{nameOf(t.targetId)}</span>
+                    <span className="flex h-9 min-w-9 items-center justify-center rounded-full bg-neutral-800 px-2 font-bold tabular-nums">
+                      {t.count}
+                    </span>
+                  </div>
+                  {voters.length > 0 && (
+                    <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Voted by">
+                      {voters.map((n) => (
+                        <li key={n} className="rounded-full bg-neutral-800 px-2.5 py-1 text-xs font-medium text-neutral-100">
+                          {n}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
         <p className="text-sm text-neutral-500">Night falls next.</p>

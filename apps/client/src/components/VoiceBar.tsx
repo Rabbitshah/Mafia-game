@@ -58,12 +58,12 @@ export default function VoiceBar({
             <>
               <button
                 type="button"
-                aria-pressed={voice.mic}
+                aria-pressed={voice.micWanted}
                 disabled={!canSpeak}
                 className={`${buttonClass} font-semibold disabled:opacity-50 ${voice.mic ? 'bg-green-800' : ''}`}
                 onClick={voice.toggleMic}
               >
-                {voice.mic ? 'Mic on' : 'Mic off'}
+                {voice.mic ? 'Mic on' : voice.micWanted ? 'Starting mic...' : 'Mic off'}
               </button>
               <button type="button" className={`${buttonClass} text-neutral-300`} onClick={voice.leave}>
                 Leave voice

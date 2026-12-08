@@ -15,6 +15,7 @@ export function useVoice(view: PlayerView) {
   const [status, setStatus] = useState<VoiceStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [wantMic, setWantMic] = useState(false);
+  const [micLive, setMicLive] = useState(false);
   const [speaking, setSpeaking] = useState<string[]>([]);
   const [needsTap, setNeedsTap] = useState(false);
 
@@ -25,6 +26,7 @@ export function useVoice(view: PlayerView) {
     roomRef.current = null;
     setStatus('idle');
     setWantMic(false);
+    setMicLive(false);
     setSpeaking([]);
     setNeedsTap(false);
   }, []);
@@ -69,21 +71,65 @@ export function useVoice(view: PlayerView) {
   }, [reset]);
 
   // Open or close the mic to match what the player wants AND what the server allows.
-  // If the server has not granted publishing yet, LiveKit tells us when it does and this runs again.
+  // The game snapshot (canSpeak) reaches the phone BEFORE LiveKit has applied the new permission, so
+  // we only try to publish once LiveKit itself says canPublish is true. We keep the player's wish
+  // (wantMic) across the night, so the mic comes back by itself in the morning.
   const [permissionTick, setPermissionTick] = useState(0);
+  const micRetries = useRef(0);
   useEffect(() => {
     const room = roomRef.current;
     if (!room || status !== 'connected') return;
-    const onPermission = () => setPermissionTick((n) => n + 1);
-    room.localParticipant.on('participantPermissionsChanged', onPermission);
-    room.localParticipant
-      .setMicrophoneEnabled(wantMic && canSpeak)
-      .catch(() => {
-        // Refused (no permission yet, or the browser blocked the mic). Show the mic as off.
-        if (wantMic && canSpeak) setWantMic(false);
-      });
+    const lp = room.localParticipant;
+    const bump = () => setPermissionTick((n) => n + 1);
+    const sync = () => setMicLive(lp.isMicrophoneEnabled);
+    lp.on('participantPermissionsChanged', bump);
+    lp.on('localTrackPublished', sync);
+    lp.on('localTrackUnpublished', sync);
+    lp.on('trackMuted', sync);
+    lp.on('trackUnmuted', sync);
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    const want = wantMic && canSpeak;
+    if (!want) {
+      if (lp.isMicrophoneEnabled) lp.setMicrophoneEnabled(false).catch(() => {});
+      micRetries.current = 0;
+      sync();
+    } else if (lp.permissions?.canPublish) {
+      lp.setMicrophoneEnabled(true)
+        .then(() => {
+          micRetries.current = 0;
+          sync();
+        })
+        .catch((e: unknown) => {
+          if (cancelled) return;
+          const name = e instanceof Error ? e.name : '';
+          if (['NotAllowedError', 'NotFoundError', 'NotReadableError', 'SecurityError'].includes(name)) {
+            // The browser refused the microphone. Give up and tell the player.
+            setWantMic(false);
+            setError('Microphone is blocked. Allow it in your browser settings, then tap Mic.');
+            return;
+          }
+          // Anything else is probably timing. Try again a few times.
+          if (micRetries.current < 5) {
+            micRetries.current += 1;
+            timer = setTimeout(bump, 1500);
+          } else {
+            setWantMic(false);
+            setError('Could not turn the mic on. Tap Mic to try again.');
+          }
+        });
+    }
+    // else: LiveKit has not granted publishing yet. 'participantPermissionsChanged' runs this again.
+
     return () => {
-      room.localParticipant.off('participantPermissionsChanged', onPermission);
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      lp.off('participantPermissionsChanged', bump);
+      lp.off('localTrackPublished', sync);
+      lp.off('localTrackUnpublished', sync);
+      lp.off('trackMuted', sync);
+      lp.off('trackUnmuted', sync);
     };
   }, [wantMic, canSpeak, status, permissionTick]);
 
@@ -101,5 +147,16 @@ export function useVoice(view: PlayerView) {
     setNeedsTap(!(roomRef.current?.canPlaybackAudio ?? true));
   }, []);
 
-  return { status, error, mic: wantMic && canSpeak, speaking, needsTap, join, leave, toggleMic, enableSound };
+  return {
+    status,
+    error,
+    mic: micLive,
+    micWanted: wantMic && canSpeak,
+    speaking,
+    needsTap,
+    join,
+    leave,
+    toggleMic,
+    enableSound,
+  };
 }
