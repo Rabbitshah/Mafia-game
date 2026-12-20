@@ -14,6 +14,8 @@ import type {
 
 export const MIN_PLAYERS = 5;
 export const MAX_PLAYERS = 15;
+/** A player who has been offline longer than this cannot rejoin, and a room nobody is in for this long is closed. */
+export const REJOIN_TTL_MS = 5 * 60 * 1000;
 export const MAX_NAME_LENGTH = 20;
 
 const NIGHT_ROLES: readonly RoleId[] = ['mafia', 'doctor', 'detective'];
@@ -124,6 +126,7 @@ export function createRoom(
     role: null,
     alive: true,
     connected: host.socketId !== null,
+    disconnectedAt: host.socketId === null ? now : null,
   };
   return {
     code,
@@ -169,6 +172,7 @@ export function addPlayer(
     role: null,
     alive: true,
     connected: p.socketId !== null,
+    disconnectedAt: p.socketId === null ? now : null,
   });
   return ok({ ...room, players, lastActivityAt: now });
 }
@@ -193,8 +197,24 @@ export function setConnection(
   const player = room.players.get(playerId);
   if (!player) return fail('NO_SUCH_PLAYER');
   const players = new Map(room.players);
-  players.set(playerId, { ...player, socketId, connected: socketId !== null });
+  // Keep the first drop time if they were already offline, so repeated calls cannot extend the window.
+  const disconnectedAt = socketId !== null ? null : (player.disconnectedAt ?? now);
+  players.set(playerId, { ...player, socketId, connected: socketId !== null, disconnectedAt });
   return ok({ ...room, players, lastActivityAt: now });
+}
+
+/** True when this player has been offline for longer than the rejoin window. Connected players never expire. */
+export function rejoinExpired(player: Player, now: number, ttlMs: number = REJOIN_TTL_MS): boolean {
+  return !player.connected && player.disconnectedAt !== null && now - player.disconnectedAt > ttlMs;
+}
+
+/** True when nobody has been connected for longer than the rejoin window. Such a room is closed, which voids every token in it. */
+export function roomAbandoned(room: Room, now: number, ttlMs: number = REJOIN_TTL_MS): boolean {
+  for (const p of room.players.values()) {
+    if (p.connected) return false;
+    if (p.disconnectedAt === null || now - p.disconnectedAt <= ttlMs) return false;
+  }
+  return true;
 }
 
 /** Allowed ranges (seconds) for host-editable timers. */

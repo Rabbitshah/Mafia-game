@@ -48,6 +48,7 @@ Phone (React) <--WebSocket--> Socket.IO server <--> In-memory rooms Map
 | `host:kick` {target} | host | LOBBY |
 | `host:skip` | host | any timed phase |
 | `host:pause` (toggle) | host | any timed phase; night actions and votes are refused while paused |
+| `host:close` | host | any phase; deletes the room, sends `room:closed` to every connected player, voids every token |
 | `night:action` {target\|null} | role holder, alive | NIGHT (latest choice wins until night ends) |
 | `vote:cast` {target\|null} | alive | VOTING, RUNOFF (latest wins; ends early when all alive have voted) |
 | `host:rematch` | host | GAME_OVER |

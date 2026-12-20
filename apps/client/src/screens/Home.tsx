@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { takeInviteCode } from '../invite';
 import { MAX_NAME_LENGTH } from '@mafia/shared';
 import { errorText } from '../errors';
 import { loadName, saveName } from '../session';
@@ -10,7 +11,8 @@ interface Props {
 
 export default function Home({ onCreate, onJoin }: Props) {
   const [name, setName] = useState(loadName);
-  const [code, setCode] = useState(() => new URLSearchParams(location.search).get('room')?.toUpperCase() ?? '');
+  // The invite link only pre-fills the code box. Joining still needs a name and a tap.
+  const [code, setCode] = useState(takeInviteCode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,7 +23,6 @@ export default function Home({ onCreate, onJoin }: Props) {
     saveName(name.trim());
     const err = await fn();
     if (err) setError(errorText(err));
-    else history.replaceState(null, '', location.pathname); // drop ?room= from the URL
     setBusy(false);
   };
 

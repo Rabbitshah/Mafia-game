@@ -44,6 +44,8 @@ export interface Player {
   role: RoleId | null;
   alive: boolean;
   connected: boolean;
+  /** When the player's last connection dropped (server clock, ms). Null while connected. Drives rejoin expiry. */
+  disconnectedAt: number | null;
 }
 
 /** A Detective's private finding. Only the Detective who made it may see it. */

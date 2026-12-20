@@ -24,8 +24,10 @@ export function useGame() {
       }
       const res = await emitAck('room:rejoin', saved);
       if (!res.ok) {
+        // Too long offline (5 minutes) or the room is gone. The old token is useless now.
         clearSession();
         setView(null);
+        setNotice('Your seat expired or the room was closed. Join again with the room code.');
       }
       setRestoring(false);
     };
@@ -35,6 +37,13 @@ export function useGame() {
       setView(null);
       setNotice('The host removed you from the room.');
       socket.emit('room:leave', undefined, () => {}); // lets this connection join or create again
+    };
+
+    const onClosed = () => {
+      clearSession();
+      setView(null);
+      setNotice('The host closed the room.');
+      socket.emit('room:leave', undefined, () => {}); // frees this connection to join or create again
     };
 
     const onDisconnect = () => setStatus('offline');
@@ -49,6 +58,7 @@ export function useGame() {
     socket.on('state:snapshot', onSnapshot);
     socket.on('connect', onConnect);
     socket.on('room:kicked', onKicked);
+    socket.on('room:closed', onClosed);
     socket.on('disconnect', onDisconnect);
     document.addEventListener('visibilitychange', onVisible);
     socket.connect();
@@ -57,6 +67,7 @@ export function useGame() {
       socket.off('state:snapshot', onSnapshot);
       socket.off('connect', onConnect);
       socket.off('room:kicked', onKicked);
+      socket.off('room:closed', onClosed);
       socket.off('disconnect', onDisconnect);
       document.removeEventListener('visibilitychange', onVisible);
       socket.disconnect();
@@ -124,10 +135,15 @@ export function useGame() {
     return res.ok ? null : res.error;
   }, []);
 
+  const closeRoom = useCallback(async (): Promise<string | null> => {
+    const res = await emitAck('host:close');
+    return res.ok ? null : res.error;
+  }, []);
+
   const pause = useCallback(async (): Promise<string | null> => {
     const res = await emitAck('host:pause');
     return res.ok ? null : res.error;
   }, []);
 
-  return { view, status, restoring, notice, dismissNotice: () => setNotice(null), updateSettings, setVoice, kick, pause, create, join, leave, start, setMafiaCount, nightAction, skip, castVote, rematch };
+  return { view, status, restoring, notice, dismissNotice: () => setNotice(null), updateSettings, setVoice, kick, pause, closeRoom, create, join, leave, start, setMafiaCount, nightAction, skip, castVote, rematch };
 }

@@ -143,3 +143,26 @@ Reported after a real game: the mic did not come back after the night, and votes
 - [ ] Tapping Mic during the first seconds of the morning does not leave the button stuck on "Starting mic..." for more than about 10 seconds
 - [ ] Browser microphone blocked: the bar shows "Microphone is blocked..." and the button goes back to "Mic off"
 - [-] Same checks on a real iPhone and Android phone
+
+## Day 7: self mic indicator, token expiry, close room, phase alerts, host UI
+Voice
+- [ ] Mic on and talking: the mic button turns bright green with a ring and the line "You're speaking" shows; silent: "Mic is live. Others can hear you when you talk."
+- [ ] Mic stays on from DISCUSSION through VOTING, RUNOFF and ELIMINATION with no tap (server already allowed it; the client now re-opens a dropped mic every 3 s)
+- [ ] Muted phases (NIGHT, ROLE_REVEAL) show no "You're speaking"
+Rejoin and room closing
+- [ ] Rejoin inside 5 minutes works; after 5 minutes offline it fails with the same error as a wrong token and the player sees "Your seat expired or the room was closed. Join again with the room code."
+- [ ] A room with nobody online for 5 minutes is deleted (about 30 s sweep), all its tokens stop working
+- [ ] Host "Close room" needs a second tap (disarms after 5 s); players see "The host closed the room."; non-host `host:close` returns NOT_HOST
+- [ ] After a close, the same connection can create or join again
+Invite link
+- [ ] `/?room=CODE` only fills the box, the address bar is cleaned at once, no auto-join; junk values (`<script>`, too long, symbols) leave the box empty
+- [ ] Joining a room already in progress is still refused (GAME_STARTED)
+Alerts
+- [ ] Phase change: chime (low pair for night, bright pair for day) and vibration, after the first tap on the page
+- [ ] One warning tick at about 10 s left in phases of 20 s or longer; none while paused; timer turns red under 10 s
+- [ ] Bell next to the timer turns alerts off and on; the choice survives a reload
+Host screen
+- [ ] Host panel on every in-game screen: Pause/Resume, Skip ahead, Close room, all 44px or taller, PAUSED tag when paused
+- [ ] Lobby: QR hidden by default (Show QR toggles), Game setup card, Start button, Close room
+- [-] Sound and vibration on a real iPhone and Android phone (iOS Safari has no `navigator.vibrate`)
+- [-] Voice meter on real speech over real LiveKit

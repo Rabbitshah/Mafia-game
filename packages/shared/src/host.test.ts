@@ -5,6 +5,10 @@ import {
   createRoom,
   getStateFor,
   kickPlayer,
+  REJOIN_TTL_MS,
+  rejoinExpired,
+  roomAbandoned,
+  setConnection,
   startGame,
   submitNightAction,
   submitVote,
@@ -131,5 +135,49 @@ describe('pause', () => {
     expect(next.phase).toBe('NIGHT');
     expect(next.paused).toBe(false);
     expect(next.phaseEndsAt).not.toBeNull();
+  });
+});
+
+describe('rejoin window rules', () => {
+  const base = () => {
+    let room = createRoom('ABC234', { id: 'a', name: 'A', tokenHash: 'h', socketId: 's1' }, 0);
+    const r = addPlayer(room, { id: 'b', name: 'B', tokenHash: 'h', socketId: 's2' }, 0);
+    if (!r.ok) throw new Error(r.error);
+    room = r.value;
+    return room;
+  };
+  const drop = (room: Room, id: string, at: number) => {
+    const r = setConnection(room, id, null, at);
+    if (!r.ok) throw new Error(r.error);
+    return r.value;
+  };
+
+  it('stamps the drop time, clears it on reconnect and keeps the first time on repeated drops', () => {
+    let room = base();
+    expect(room.players.get('b')!.disconnectedAt).toBeNull();
+    room = drop(room, 'b', 1000);
+    expect(room.players.get('b')!.disconnectedAt).toBe(1000);
+    room = drop(room, 'b', 9000);
+    expect(room.players.get('b')!.disconnectedAt).toBe(1000);
+    const back = setConnection(room, 'b', 's9', 9500);
+    expect(back.ok && back.value.players.get('b')!.disconnectedAt).toBeNull();
+  });
+
+  it('expires only after the window, never while connected', () => {
+    const room = drop(base(), 'b', 1000);
+    const b = room.players.get('b')!;
+    expect(rejoinExpired(b, 1000 + REJOIN_TTL_MS)).toBe(false);
+    expect(rejoinExpired(b, 1001 + REJOIN_TTL_MS)).toBe(true);
+    expect(rejoinExpired(room.players.get('a')!, 10 * REJOIN_TTL_MS)).toBe(false);
+  });
+
+  it('calls a room abandoned only when everyone has been offline past the window', () => {
+    let room = drop(drop(base(), 'a', 1000), 'b', 2000);
+    expect(roomAbandoned(room, 1000 + REJOIN_TTL_MS + 5)).toBe(false); // b dropped later
+    expect(roomAbandoned(room, 2001 + REJOIN_TTL_MS)).toBe(true);
+    const back = setConnection(room, 'a', 's3', 3000);
+    if (!back.ok) throw new Error(back.error);
+    room = back.value;
+    expect(roomAbandoned(room, 99 * REJOIN_TTL_MS)).toBe(false);
   });
 });

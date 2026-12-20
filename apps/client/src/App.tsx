@@ -11,10 +11,13 @@ import RoleReveal from './screens/RoleReveal';
 import VoiceBar from './components/VoiceBar';
 import { useGame } from './useGame';
 import { useWakeLock } from './useWakeLock';
+import { useCues } from './useCues';
+import { CuesContext } from './components/CueToggle';
 
 export default function App() {
-  const { view, status, restoring, create, join, leave, start, setMafiaCount, nightAction, skip, castVote, rematch, notice, dismissNotice, updateSettings, setVoice, kick, pause } = useGame();
+  const { view, status, restoring, create, join, leave, start, setMafiaCount, nightAction, skip, castVote, rematch, notice, dismissNotice, updateSettings, setVoice, kick, pause, closeRoom } = useGame();
   useWakeLock(view !== null);
+  const { cuesOn, toggleCues } = useCues(view);
 
   let screen;
   if (restoring && !view) {
@@ -63,7 +66,9 @@ export default function App() {
           Game paused by the host.
         </div>
       )}
-      <HostActionsContext.Provider value={{ skip, pause }}>{screen}</HostActionsContext.Provider>
+      <CuesContext.Provider value={{ on: cuesOn, toggle: toggleCues }}>
+        <HostActionsContext.Provider value={{ skip, pause, close: closeRoom }}>{screen}</HostActionsContext.Provider>
+      </CuesContext.Provider>
       {view && <VoiceBar view={view} onSwitch={setVoice} />}
     </>
   );

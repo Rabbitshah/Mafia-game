@@ -4,6 +4,7 @@ import { maxMafiaFor, mafiaCountFor, type PlayerView } from '@mafia/shared';
 import { errorText } from '../errors';
 import SettingsPanel from '../components/SettingsPanel';
 import { serverUrl } from '../socket';
+import { useHostActions } from '../components/HostActions';
 
 interface Props {
   view: PlayerView;
@@ -17,6 +18,9 @@ interface Props {
 export default function Lobby({ view, onStart, onLeave, onMafiaCount, onSettings, onKick }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [showQr, setShowQr] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const actions = useHostActions();
   const isHost = view.selfId === view.hostId;
   const n = view.players.length;
   const enough = n >= view.minPlayers;
@@ -54,16 +58,31 @@ export default function Lobby({ view, onStart, onLeave, onMafiaCount, onSettings
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-5 p-6">
       <section className="flex flex-col items-center gap-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-5">
-        <p className="text-sm uppercase tracking-widest text-neutral-400">Room code</p>
+        <p className="text-xs font-semibold uppercase tracking-widest text-neutral-400">Room code</p>
         <p className="font-mono text-5xl font-black tracking-[0.3em]" aria-label={`Room code ${view.code.split('').join(' ')}`}>
           {view.code}
         </p>
-        <div className="rounded-lg bg-white p-2">
-          <QRCode value={link} size={132} />
+        {showQr && (
+          <div className="rounded-lg bg-white p-2">
+            <QRCode value={link} size={132} />
+          </div>
+        )}
+        <div className="grid w-full grid-cols-2 gap-2">
+          <button
+            className="min-h-12 cursor-pointer rounded-xl border border-neutral-700 px-4 py-2 text-sm font-semibold transition-colors duration-200 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+            onClick={share}
+          >
+            {copied ? 'Link copied' : 'Share invite'}
+          </button>
+          <button
+            aria-expanded={showQr}
+            className="min-h-12 cursor-pointer rounded-xl border border-neutral-700 px-4 py-2 text-sm font-semibold transition-colors duration-200 hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
+            onClick={() => setShowQr((v) => !v)}
+          >
+            {showQr ? 'Hide QR' : 'Show QR'}
+          </button>
         </div>
-        <button className="rounded-lg border border-neutral-700 px-4 py-2 active:bg-neutral-800" onClick={share}>
-          {copied ? 'Link copied' : 'Share invite link'}
-        </button>
+        <p className="text-center text-xs text-neutral-500">The link only fills in the room code. Everyone still picks a name and taps Join.</p>
       </section>
 
       <section>
@@ -101,11 +120,12 @@ export default function Lobby({ view, onStart, onLeave, onMafiaCount, onSettings
       </section>
 
       {isHost && (
-        <section className="rounded-xl border border-neutral-800 p-4">
-          <label className="flex items-center justify-between gap-3">
+        <section className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4">
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-widest text-neutral-400">Game setup</h2>
+          <label className="flex min-h-11 items-center justify-between gap-3">
             <span>Mafia count</span>
             <select
-              className="rounded-lg bg-neutral-900 px-3 py-2"
+              className="min-h-11 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2"
               value={String(view.settings.mafiaCount)}
               onChange={(e) => guard(() => onMafiaCount(e.target.value === 'auto' ? 'auto' : Number(e.target.value)))}
             >
@@ -128,10 +148,10 @@ export default function Lobby({ view, onStart, onLeave, onMafiaCount, onSettings
         </p>
       )}
 
-      <div className="mt-auto flex flex-col gap-3 pb-2">
+      <div className="mt-auto flex flex-col gap-3 pb-2 pt-2">
         {isHost ? (
           <button
-            className="w-full rounded-xl bg-red-700 px-4 py-4 text-xl font-bold active:bg-red-800 disabled:opacity-40"
+            className="min-h-14 w-full cursor-pointer rounded-xl bg-red-700 px-4 py-4 text-xl font-bold transition-colors duration-200 hover:bg-red-600 active:bg-red-800 disabled:cursor-not-allowed disabled:opacity-40"
             disabled={!enough}
             onClick={() => guard(onStart)}
           >
@@ -140,9 +160,23 @@ export default function Lobby({ view, onStart, onLeave, onMafiaCount, onSettings
         ) : (
           <p className="text-center text-neutral-400">Waiting for the host to start...</p>
         )}
-        <button className="text-neutral-500 underline" onClick={onLeave}>
-          Leave room
-        </button>
+        {isHost && actions?.close ? (
+          <button
+            className={`min-h-11 cursor-pointer rounded-lg px-3 text-sm underline ${confirmClose ? 'bg-red-800 font-semibold text-white no-underline' : 'text-neutral-400'}`}
+            onClick={() => {
+              if (!confirmClose) {
+                setConfirmClose(true);
+                setTimeout(() => setConfirmClose(false), 5000);
+              } else void guard(actions.close!);
+            }}
+          >
+            {confirmClose ? 'Tap again to close the room for everyone' : 'Close room'}
+          </button>
+        ) : (
+          <button className="min-h-11 cursor-pointer text-neutral-500 underline" onClick={onLeave}>
+            Leave room
+          </button>
+        )}
       </div>
     </main>
   );

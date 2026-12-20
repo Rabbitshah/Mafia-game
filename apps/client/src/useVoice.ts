@@ -17,10 +17,13 @@ export function useVoice(view: PlayerView) {
   const [wantMic, setWantMic] = useState(false);
   const [micLive, setMicLive] = useState(false);
   const [speaking, setSpeaking] = useState<string[]>([]);
+  // Whether LiveKit hears YOU talking right now. Drives the "you are speaking" indicator.
+  const [selfSpeaking, setSelfSpeaking] = useState(false);
   const [needsTap, setNeedsTap] = useState(false);
 
   const enabled = view.voice.enabled;
   const canSpeak = view.voice.canSpeak;
+  const phase = view.phase;
 
   const reset = useCallback(() => {
     roomRef.current = null;
@@ -28,6 +31,7 @@ export function useVoice(view: PlayerView) {
     setWantMic(false);
     setMicLive(false);
     setSpeaking([]);
+    setSelfSpeaking(false);
     setNeedsTap(false);
   }, []);
 
@@ -55,7 +59,10 @@ export function useVoice(view: PlayerView) {
           if (track.kind === Track.Kind.Audio) document.body.appendChild(track.attach());
         })
         .on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((el) => el.remove()))
-        .on(RoomEvent.ActiveSpeakersChanged, (list) => setSpeaking(list.map((p) => p.identity)))
+        .on(RoomEvent.ActiveSpeakersChanged, (list) => {
+          setSpeaking(list.map((p) => p.identity));
+          setSelfSpeaking(list.some((p) => p.isLocal));
+        })
         .on(RoomEvent.AudioPlaybackStatusChanged, () => setNeedsTap(!room.canPlaybackAudio))
         .on(RoomEvent.Disconnected, () => {
           if (roomRef.current === room) reset();
@@ -87,6 +94,8 @@ export function useVoice(view: PlayerView) {
     lp.on('localTrackUnpublished', sync);
     lp.on('trackMuted', sync);
     lp.on('trackUnmuted', sync);
+    const onSelfSpeaking = (v: boolean) => setSelfSpeaking(v);
+    lp.on('isSpeakingChanged', onSelfSpeaking);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
@@ -130,8 +139,21 @@ export function useVoice(view: PlayerView) {
       lp.off('localTrackUnpublished', sync);
       lp.off('trackMuted', sync);
       lp.off('trackUnmuted', sync);
+      lp.off('isSpeakingChanged', onSelfSpeaking);
     };
-  }, [wantMic, canSpeak, status, permissionTick]);
+  }, [wantMic, canSpeak, status, permissionTick, phase]);
+
+  // Safety net: if the player wants the mic and the server allows it, but the mic is off anyway
+  // (LiveKit dropped the track when permission flipped, a phase changed, the browser paused it),
+  // kick the effect above every few seconds until it is back on.
+  useEffect(() => {
+    if (status !== 'connected' || !wantMic || !canSpeak) return;
+    const id = setInterval(() => {
+      const lp = roomRef.current?.localParticipant;
+      if (lp && lp.permissions?.canPublish && !lp.isMicrophoneEnabled) setPermissionTick((n) => n + 1);
+    }, 3000);
+    return () => clearInterval(id);
+  }, [status, wantMic, canSpeak]);
 
   // Host turned voice off, or we left the room: disconnect.
   useEffect(() => {
@@ -153,6 +175,7 @@ export function useVoice(view: PlayerView) {
     mic: micLive,
     micWanted: wantMic && canSpeak,
     speaking,
+    selfSpeaking: selfSpeaking && micLive,
     needsTap,
     join,
     leave,

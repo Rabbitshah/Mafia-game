@@ -6,11 +6,14 @@ import { Server, type Socket } from 'socket.io';
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
+  REJOIN_TTL_MS,
   addPlayer,
   createRoom,
   getStateFor,
   normalizeName,
+  rejoinExpired,
   removePlayer,
+  roomAbandoned,
   setConnection,
   advancePhase,
   allVotesIn,
@@ -49,6 +52,10 @@ export interface ServerOptions {
   lobbyGraceMs?: number;
   /** Rooms with no activity for this long are deleted. */
   roomIdleMs?: number;
+  /** A player offline for longer than this cannot rejoin, and a room with nobody online this long is closed. Default 5 minutes. */
+  rejoinTtlMs?: number;
+  /** How often abandoned rooms are looked for. Tests shorten it. */
+  sweepEveryMs?: number;
   /**
    * Number of reverse proxies in front of this server (Render = 1, to be verified). 0 means the
    * X-Forwarded-For header is ignored, because a client can set it to anything.
@@ -69,6 +76,7 @@ export function createGameServer(opts: ServerOptions) {
   const maxRooms = opts.maxRooms ?? 50;
   const lobbyGraceMs = opts.lobbyGraceMs ?? 30_000;
   const roomIdleMs = opts.roomIdleMs ?? 2 * 60 * 60 * 1000;
+  const rejoinTtlMs = opts.rejoinTtlMs ?? REJOIN_TTL_MS;
   const viewOpts = () => ({ minPlayers, maxPlayers: MAX_PLAYERS, now: Date.now(), voiceAvailable: opts.voice !== undefined });
 
   const rooms = new Map<string, Room>();
@@ -131,8 +139,18 @@ export function createGameServer(opts: ServerOptions) {
 
   function deleteRoom(code: string): void {
     clearPhaseTimer(code);
+    for (const p of rooms.get(code)?.players.keys() ?? []) cancelLobbyTimer(code, p);
     rooms.delete(code);
     void voice.request(code); // room is gone, so this closes its voice room
+  }
+
+  /** Close a room for good. Every saved token for it stops working, because the room no longer exists. */
+  function closeRoom(code: string, notify: 'room:closed' | null): void {
+    const room = rooms.get(code);
+    if (room && notify) {
+      for (const p of room.players.values()) if (p.socketId) io.to(p.socketId).emit(notify);
+    }
+    deleteRoom(code);
   }
 
   /** (Re)start the server-side timer for the room's current phase. Clients only display it. */
@@ -300,6 +318,8 @@ export function createGameServer(opts: ServerOptions) {
         const player = room && typeof p.playerId === 'string' ? room.players.get(p.playerId) : undefined;
         // Same error for every failure so codes and ids cannot be probed.
         if (!room || !player || !tokenMatches(p.token, player.tokenHash)) return fail(cb, 'REJOIN_FAILED');
+        // Offline for too long: the token no longer works, with the same answer as a wrong token.
+        if (rejoinExpired(player, now(), rejoinTtlMs)) return fail(cb, 'REJOIN_FAILED');
         const updated = attach(room, player.id);
         if (!updated) return fail(cb, 'REJOIN_FAILED');
         cb({ ok: true });
@@ -311,6 +331,12 @@ export function createGameServer(opts: ServerOptions) {
       'room:leave',
       wrap((_payload, cb) => {
         const room = currentRoom();
+        if (!room && ctx.playerId) {
+          // The room was closed under us. Free this connection so it can join or create again.
+          ctx.code = null;
+          ctx.playerId = null;
+          return cb({ ok: true });
+        }
         if (!room || !ctx.playerId) return fail(cb, 'NOT_IN_ROOM');
         if (room.phase !== 'LOBBY') return fail(cb, 'NOT_IN_LOBBY');
         const { code, playerId } = { code: room.code, playerId: ctx.playerId };
@@ -468,6 +494,17 @@ export function createGameServer(opts: ServerOptions) {
     );
 
     socket.on(
+      'host:close',
+      wrap((_payload, cb) => {
+        const room = currentRoom();
+        if (!room || !ctx.playerId) return fail(cb, 'NOT_IN_ROOM');
+        if (ctx.playerId !== room.hostId) return fail(cb, 'NOT_HOST');
+        cb({ ok: true });
+        closeRoom(room.code, 'room:closed');
+      }),
+    );
+
+    socket.on(
       'host:pause',
       wrap((_payload, cb) => {
         const room = currentRoom();
@@ -520,14 +557,16 @@ export function createGameServer(opts: ServerOptions) {
     });
   });
 
-  // Delete idle rooms and old rate-limit entries.
+  // Close idle or abandoned rooms and drop old rate-limit entries.
   const sweeper = setInterval(() => {
     const t = now();
-    for (const [code, room] of rooms) if (t - room.lastActivityAt > roomIdleMs) deleteRoom(code);
+    for (const [code, room] of rooms) {
+      if (t - room.lastActivityAt > roomIdleMs || roomAbandoned(room, t, rejoinTtlMs)) closeRoom(code, null);
+    }
     createLimiter.prune();
     joinLimiter.prune();
     voiceTokenLimiter.prune();
-  }, 10 * 60 * 1000);
+  }, opts.sweepEveryMs ?? 30_000);
   sweeper.unref();
 
   // Safety net for the voice mute rules: re-check every voice room even when no game event fires.

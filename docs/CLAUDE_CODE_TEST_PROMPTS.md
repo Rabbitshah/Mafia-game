@@ -138,3 +138,31 @@ Tick items as [x] only with proof, [!] for failures, [-] for things needing a re
 6. If an iOS simulator or Android emulator exists, join one player from it and do one night. Otherwise leave that item [-].
 7. Update the checklist, write docs/QA_REPORT.md, and finish with counts and the worst bugs.
 ```
+
+
+---
+
+## Day 7 prompt (self mic indicator, token expiry, close room, phase alerts, host UI)
+
+```text
+You are the QA engineer for the Mafia Night repo. Read AGENTS.md and docs/QA_CHECKLIST.md. Test only the "Day 7" section. Do not change source code; record bugs in docs/QA_REPORT.md.
+Tick items as [x] only with proof, [!] for failures, [-] for things needing a real phone or real LiveKit. Never tick from reading code.
+
+1. Run typecheck, test and build. Start the server with a short rejoin window if you can (`rejoinTtlMs` and `sweepEveryMs` are ServerOptions; the default is 5 minutes and 30 s).
+2. Protocol script in /tmp/qa with socket.io-client (5 players):
+   - drop one player, rejoin inside the window: ok. Drop, wait past the window, rejoin: `REJOIN_FAILED` (the same error as a wrong token).
+   - drop all five, wait past the window plus one sweep: the room is gone and every old token fails.
+   - keep one player online: the room stays.
+   - `host:close` as a non-host: `NOT_HOST`. As the host: every other player gets `room:closed`, the room is deleted, old tokens fail, and a player can `room:leave`, then create or join again on the same socket.
+3. Browser (Claude in Chrome, 390x844, 3 tabs, `MIN_PLAYERS=3`):
+   - open `/?room=abc123`: the box shows ABC123 and the address bar becomes `/` right away; nothing joins until a name and a tap.
+   - open `/?room=<script>` or `/?room=TOOLONGCODE`: the box stays empty.
+   - host taps Close room once: nothing happens; it re-arms and disarms after 5 s; the second tap closes. Players see "The host closed the room." and the home screen.
+   - reload a player tab after the host closed the room: home screen, no error loop.
+   - host controls at every phase: Pause/Resume, Skip ahead, Close room are all at least 44px tall and nothing overlaps the voice bar.
+4. Phase alerts: with the bell on, a phase change calls `navigator.vibrate` (spy on it with `javascript_tool`) and creates an AudioContext oscillator after a first tap. With the bell off neither happens. The bell is next to the timer on every timed screen and keeps its setting after reload. In a phase of 20 s or longer, one warning tick at about 10 s left, none while paused.
+5. Screenshots into ./qa-evidence/ named day7-<screen>-<tab>.png.
+6. Part B (only with real LiveKit): two browsers with fake media flags; join voice, Mic on, talk: the button turns green with a ring and "You're speaking" shows; stay silent: "Mic is live...". Mic stays on through DISCUSSION -> VOTING -> RUNOFF -> ELIMINATION without a tap; if it drops, it comes back within about 5 s.
+
+Finish with counts, the worst bugs, and what needs real phones (iPhone Safari sound after a tap, vibration on Android only, voice meter on real speech).
+```

@@ -60,9 +60,21 @@ export default function VoiceBar({
                 type="button"
                 aria-pressed={voice.micWanted}
                 disabled={!canSpeak}
-                className={`${buttonClass} font-semibold disabled:opacity-50 ${voice.mic ? 'bg-green-800' : ''}`}
+                className={`${buttonClass} relative flex items-center gap-2 font-semibold transition-colors duration-200 disabled:opacity-50 ${
+                  voice.selfSpeaking
+                    ? 'border-green-400 bg-green-700 ring-2 ring-green-400/70'
+                    : voice.mic
+                      ? 'bg-green-900'
+                      : ''
+                }`}
                 onClick={voice.toggleMic}
               >
+                <span
+                  aria-hidden="true"
+                  className={`inline-block h-2.5 w-2.5 rounded-full ${
+                    voice.selfSpeaking ? 'animate-pulse bg-green-300' : voice.mic ? 'bg-green-500' : 'bg-neutral-600'
+                  }`}
+                />
                 {voice.mic ? 'Mic on' : voice.micWanted ? 'Starting mic...' : 'Mic off'}
               </button>
               <button type="button" className={`${buttonClass} text-neutral-300`} onClick={voice.leave}>
@@ -87,6 +99,11 @@ export default function VoiceBar({
         <button type="button" className={`${buttonClass} border-amber-600 text-amber-200`} onClick={voice.enableSound}>
           Tap to turn on sound
         </button>
+      )}
+      {enabled && voice.status === 'connected' && voice.mic && (
+        <p role="status" className={`text-center text-sm ${voice.selfSpeaking ? 'font-semibold text-green-300' : 'text-neutral-400'}`}>
+          {voice.selfSpeaking ? "You're speaking" : 'Mic is live. Others can hear you when you talk.'}
+        </p>
       )}
       {names.length > 0 && <p className="text-center text-sm text-neutral-300">Speaking: {names.join(', ')}</p>}
       {(voice.error || switchError) && (
