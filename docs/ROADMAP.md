@@ -8,16 +8,15 @@ Written 2026-12-26. Read `AGENTS.md` first, then this file. When the owner says 
 |---|---|
 | Core game (rooms, night, day vote, runoff, rematch, settings, kick, pause) | Done, played for real |
 | Voice (LiveKit, server-enforced mute) | Done, played for real |
-| Day 7 (self mic meter, 5 min token expiry, close room, phase alerts, host panel, invite hardening) | Built, 138 tests pass, pushed to `main`. **Not deployed on Render. Not tested on real phones** |
+| Day 7 (self mic meter, 5 min token expiry, close room, phase alerts, host panel, invite hardening) | Deployed (Render server live, Vercel client live), 138 tests pass. Self-played live with 5 browser tabs on 2026-12-26. **Not tested on real phones** |
 | Hosting | Client on Vercel (auto-deploys from `main`). Server on Render free tier, manual deploy only |
 
-**Known live mismatch:** Vercel already serves the Day 7 client, but Render still runs the old server. Until the server is deployed, "Close room" gets no answer and the 5 minute expiry does not exist. Fix: deploy the server when nobody is playing (needs the owner, see section 2).
+**Live state:** client and server both run Day 7. No known mismatch.
 
 ## 2. What I need from the owner (only these)
 
-1. **Deploy Day 7 to Render** when no game is live. Say "deploy" and I will do it with the Render tools, or do it by hand. This wipes live rooms.
-2. **Play one real game after that deploy** (6+ phones, voice on) and say what broke. Real phones are the one thing I cannot test.
-3. **Optional, free:** an uptime ping (UptimeRobot) on `<server>/health` every 10 minutes, to stop the free server sleeping. Or pay for Render Starter. If neither, friends wait up to 30 s for the first join.
+1. **Play one real game** (6+ phones, voice on) and say what broke. Real phones and real voice are the one thing I cannot test.
+2. **Optional, paid:** Render Starter stops the free server sleeping. Do not use keep-alive pings: `docs/DEPLOY.md` explains why. If you skip it, friends wait up to 30 s for the first join.
 
 Nothing else. No design choices, no priorities, no reviews.
 
@@ -43,7 +42,7 @@ Nothing else. No design choices, no priorities, no reviews.
 
 ### Phase A: Reliability (do first, small and high value)
 1. **Host hand-over.** Today the host seat only moves in the lobby (`removePlayer`). If the host's phone dies mid-game, nobody can pause, skip or close. Rule: if the host has been offline 60 s, the host seat moves to the connected player who joined earliest. Add a "Make host" button for the host. Engine function plus tests (offline host, nobody online, rematch keeps the new host). Show a banner "X is now the host".
-2. **`/health` endpoint** (no secrets, no room counts) for uptime pings. Test it.
+2. **`/health` endpoint** (no secrets, no room counts) for a status check (not for keep-alive pings). Test it.
 3. **Reconnect UX.** Clear "Reconnecting... (n s)" banner, a manual "Retry" button after 20 s, and an error boundary so a crash shows a reload button instead of a black screen.
 4. **GitHub Actions CI:** typecheck, test, build on every push and pull request.
 5. **Playwright smoke test in the repo** (`npm run e2e`): 3 players, create, join, start, one night, one vote. Runs locally, not in CI at first.
