@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ROLES, type PlayerView } from '@mafia/shared';
 import HostSkip from '../components/HostSkip';
+import Findings from '../components/Findings';
 import RoleCard from '../components/RoleCard';
 import Timer from '../components/Timer';
 import { errorText } from '../errors';
@@ -92,18 +93,7 @@ export default function Night({
             </div>
           )}
 
-          {view.you.role === 'detective' && view.you.investigations.length > 0 && (
-            <div className="rounded-xl bg-neutral-900 p-3 text-sm">
-              <p className="mb-1 font-semibold">Your findings:</p>
-              <ul>
-                {view.you.investigations.map((i) => (
-                  <li key={i.day}>
-                    Night {i.day}: {nameOf(i.targetId)} is {i.isMafia ? 'MAFIA' : 'not Mafia'}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <Findings view={view} />
         </section>
       ) : (
         <p className="rounded-xl bg-neutral-900 p-4 text-neutral-300">

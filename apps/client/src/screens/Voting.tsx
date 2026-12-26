@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { PlayerView } from '@mafia/shared';
 import HostSkip from '../components/HostSkip';
+import Findings from '../components/Findings';
 import RoleCard from '../components/RoleCard';
 import Timer from '../components/Timer';
 import { errorText } from '../errors';
@@ -165,6 +166,7 @@ export default function Voting({
       )}
 
       <div className="mt-auto flex flex-col gap-3 pb-2">
+        <Findings view={view} />
         <RoleCard view={view} small />
         <HostSkip view={view} onSkip={onSkip} />
       </div>

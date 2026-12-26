@@ -1,4 +1,5 @@
 import { ROLES, type PlayerView } from '@mafia/shared';
+import Findings from '../components/Findings';
 import HostSkip from '../components/HostSkip';
 import Timer from '../components/Timer';
 
@@ -27,6 +28,7 @@ export default function Morning({ view, onSkip }: { view: PlayerView; onSkip: ()
         )}
       </section>
 
+      <Findings view={view} />
       <HostSkip view={view} onSkip={onSkip} />
     </main>
   );

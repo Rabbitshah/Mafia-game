@@ -166,3 +166,8 @@ Host screen
 - [ ] Lobby: QR hidden by default (Show QR toggles), Game setup card, Start button, Close room
 - [-] Sound and vibration on a real iPhone and Android phone (iOS Safari has no `navigator.vibrate`)
 - [-] Voice meter on real speech over real LiveKit
+
+## Day 7b: Detective findings on every screen
+- [ ] Detective investigates at night, then sees "Your findings" in Morning, Day discuss and Vote screens.
+- [ ] Non-detective players never see a findings box on any screen.
+- [ ] Findings list grows each night (Night 1, Night 2, ...).

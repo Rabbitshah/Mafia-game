@@ -1,6 +1,7 @@
 import type { PlayerView } from '@mafia/shared';
 import { ROLES } from '@mafia/shared';
 import HostSkip from '../components/HostSkip';
+import Findings from '../components/Findings';
 import RoleCard from '../components/RoleCard';
 import Timer from '../components/Timer';
 
@@ -26,6 +27,7 @@ export default function Discussion({ view, onSkip }: { view: PlayerView; onSkip:
       </p>
 
       <div className="mt-auto flex flex-col gap-3 pb-2">
+        <Findings view={view} />
         <RoleCard view={view} small />
         <HostSkip view={view} onSkip={onSkip} />
       </div>
